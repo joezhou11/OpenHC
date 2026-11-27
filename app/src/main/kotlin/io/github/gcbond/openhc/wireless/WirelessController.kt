@@ -748,7 +748,7 @@ class WirelessController(
         val target = ReconnectTarget(address, name)
         if (!surfaceUi(why)) {
             Log.i(TAG, "车机主动拨手机（${MacText.mask(address)}）：$why")
-            begin(Kind.RECONNECT, reconnect = target, resumeWiredAfter = resumeWiredAfter)
+            begin(Kind.RECONNECT, reconnect = target, resumeWiredAfter = resumeWiredAfter, dial = target)
             if (attempt == null) giveUp()
             return
         }
@@ -764,7 +764,7 @@ class WirelessController(
                     giveUp()
                 }
                 else -> {
-                    begin(Kind.RECONNECT, reconnect = target, resumeWiredAfter = resumeWiredAfter)
+                    begin(Kind.RECONNECT, reconnect = target, resumeWiredAfter = resumeWiredAfter, dial = target)
                     if (attempt == null) giveUp()
                 }
             }
@@ -1001,8 +1001,10 @@ class WirelessController(
         )
         val bridge: WirelessRunnerBridge = WirelessRunnerBridge(
             session,
-            reconnect?.let { target -> { now: Long -> session.startReconnect(target.address, target.name, now) } }
-                ?: dial?.let { target -> { now: Long -> session.startWithDial(target.address, target.name, now) } }
+            // 补丁：有拨号目标时一律「边拨边听」（startWithDial）。车机拨不通手机时，控制通道监听还开着，
+            // 手机自己连上来照样能成——0.3.0 原来只拨不听，拨号一失败整个自动回连就收尾了。
+            dial?.let { target -> { now: Long -> session.startWithDial(target.address, target.name, now) } }
+                ?: reconnect?.let { target -> { now: Long -> session.startReconnect(target.address, target.name, now) } }
                 ?: session::start,
         ) { output -> executor.execute(output) }
         val runner: SocketRunner = SocketRunner(
